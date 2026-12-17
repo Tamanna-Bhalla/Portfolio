@@ -1,5 +1,13 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
 
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
 export async function apiRequest(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, {
     credentials: 'include',
@@ -11,7 +19,7 @@ export async function apiRequest(path, options = {}) {
   })
   if (response.status === 204) return null
   const payload = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(payload.error || `Request failed (${response.status}).`)
+  if (!response.ok) throw new ApiError(payload.error || `Request failed (${response.status}).`, response.status)
   return payload
 }
 

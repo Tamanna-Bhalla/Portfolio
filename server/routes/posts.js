@@ -59,6 +59,14 @@ router.get('/admin/taxonomy', requireAdmin, async (_request, response, next) => 
   } catch (error) { next(error) }
 })
 
+router.get('/admin/:id', requireAdmin, async (request, response, next) => {
+  try {
+    const post = await Post.findById(request.params.id).lean()
+    if (!post) return response.status(404).json({ error: 'Article not found.' })
+    return response.json({ post })
+  } catch (error) { next(error) }
+})
+
 router.post('/admin', requireAdmin, async (request, response, next) => {
   try {
     const post = await Post.create(pickPostFields(request.body))

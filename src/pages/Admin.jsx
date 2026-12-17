@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, FilePlus2, ImagePlus, LogOut, Save, Send, Trash2 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
@@ -17,6 +17,7 @@ function Admin() {
   const [session, setSession] = useState(null)
   const [checking, setChecking] = useState(true)
   const [authError, setAuthError] = useState('')
+  const [signingIn, setSigningIn] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const handleSessionExpired = useCallback(() => { setSession(null); setRefresh((value) => value + 1) }, [])
 
@@ -24,7 +25,7 @@ function Admin() {
     const controller = new AbortController()
     apiRequest('/auth/session', { signal: controller.signal })
       .then((result) => setSession(result.admin))
-      .catch((error) => { if (error.name !== 'AbortError' && !error.message.includes('Authentication')) setAuthError(error.message) })
+      .catch((error) => { if (error.name !== 'AbortError' && error.status !== 401) setAuthError(error.message) })
       .finally(() => { if (!controller.signal.aborted) setChecking(false) })
     return () => controller.abort()
   }, [refresh])
@@ -32,11 +33,12 @@ function Admin() {
   async function handleLogin(event) {
     event.preventDefault()
     setAuthError('')
+    setSigningIn(true)
     const data = new FormData(event.currentTarget)
     try {
       const result = await apiRequest('/auth/login', { method: 'POST', body: JSON.stringify({ email: data.get('email'), password: data.get('password') }) })
       setSession(result.admin)
-    } catch (error) { setAuthError(error.message) }
+    } catch (error) { setAuthError(error.message) } finally { setSigningIn(false) }
   }
 
   async function handleLogout() {
@@ -44,11 +46,11 @@ function Admin() {
   }
 
   if (checking) return <main className="admin-shell"><p role="status">Checking admin session…</p></main>
-  if (!session) return <AdminLogin onSubmit={handleLogin} error={authError} />
+  if (!session) return <AdminLogin onSubmit={handleLogin} error={authError} signingIn={signingIn} />
   return <AdminDashboard admin={session} onLogout={handleLogout} onSessionExpired={handleSessionExpired} />
 }
 
-function AdminLogin({ onSubmit, error }) {
+function AdminLogin({ onSubmit, error, signingIn }) {
   return (
     <main className="admin-shell admin-login-wrap">
       <Link className="back-link" to="/"><ArrowLeft size={15} /> Back to portfolio</Link>
@@ -60,7 +62,7 @@ function AdminLogin({ onSubmit, error }) {
         <label htmlFor="admin-password">Password</label>
         <input id="admin-password" name="password" type="password" autoComplete="current-password" required />
         {error && <p className="admin-message error" role="alert">{error}</p>}
-        <button className="button button-primary" type="submit">Sign in <ArrowLeft className="login-arrow" size={15} /></button>
+        <button className="button button-primary" type="submit" disabled={signingIn}>{signingIn ? 'Signing in…' : 'Sign in'} <ArrowLeft className="login-arrow" size={15} /></button>
         <p className="form-note">Admin access is configured through server environment variables. No credentials are stored in this page.</p>
       </form>
     </main>
@@ -74,7 +76,9 @@ function AdminDashboard({ admin, onLogout, onSessionExpired }) {
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [openingId, setOpeningId] = useState(null)
   const [refresh, setRefresh] = useState(0)
+  const editRequest = useRef(0)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -89,7 +93,7 @@ function AdminDashboard({ admin, onLogout, onSessionExpired }) {
       } catch (requestError) {
         if (requestError.name !== 'AbortError') {
           setError(requestError.message)
-          if (requestError.message.includes('session has expired') || requestError.message.includes('Authentication')) onSessionExpired()
+          if (requestError.status === 401) onSessionExpired()
         }
       } finally { if (!controller.signal.aborted) setLoading(false) }
     }
@@ -97,13 +101,22 @@ function AdminDashboard({ admin, onLogout, onSessionExpired }) {
     return () => controller.abort()
   }, [onSessionExpired, refresh])
 
-  function editPost(post) {
-    setSelected({
-      ...emptyArticle,
-      ...post,
-      tags: Array.isArray(post.tags) ? post.tags.join(', ') : '',
-    })
+  async function editPost(post) {
+    const requestId = ++editRequest.current
+    setOpeningId(post._id)
+    setError('')
     setNotice('')
+    try {
+      const result = await apiRequest(`/posts/admin/${post._id}`)
+      if (requestId !== editRequest.current) return
+      setSelected({ ...emptyArticle, ...result.post, tags: Array.isArray(result.post.tags) ? result.post.tags.join(', ') : '' })
+    } catch (requestError) {
+      if (requestId !== editRequest.current) return
+      setError(requestError.message)
+      if (requestError.status === 401) onSessionExpired()
+    } finally {
+      if (requestId === editRequest.current) setOpeningId(null)
+    }
   }
 
   async function deletePost(post) {
@@ -114,7 +127,7 @@ function AdminDashboard({ admin, onLogout, onSessionExpired }) {
       if (selected?._id === post._id) setSelected(null)
       setRefresh((value) => value + 1)
       setNotice('Article deleted.')
-    } catch (requestError) { setError(requestError.message) }
+    } catch (requestError) { setError(requestError.message); if (requestError.status === 401) onSessionExpired() }
   }
 
   const publishedCount = posts.filter((post) => post.status === 'published').length
@@ -123,12 +136,12 @@ function AdminDashboard({ admin, onLogout, onSessionExpired }) {
   return (
     <main className="admin-shell">
       <header className="admin-topbar"><Link className="wordmark" to="/">TAMANNA <span>BHALLA</span> <b>/ ADMIN</b></Link><div><span>{admin.email}</span><button className="admin-quiet-button" type="button" onClick={onLogout}><LogOut size={14} /> Sign out</button></div></header>
-      <div className="admin-heading"><div><p className="eyebrow"><i /> ADMIN / EDITORIAL DESK</p><h1>Writing, in progress.</h1></div><button className="button button-primary" type="button" onClick={() => { setSelected({ ...emptyArticle }); setNotice(''); setError('') }}><FilePlus2 size={15} /> New article</button></div>
+      <div className="admin-heading"><div><p className="eyebrow"><i /> ADMIN / EDITORIAL DESK</p><h1>Writing, in progress.</h1></div><button className="button button-primary" type="button" onClick={() => { editRequest.current += 1; setOpeningId(null); setSelected({ ...emptyArticle }); setNotice(''); setError('') }}><FilePlus2 size={15} /> New article</button></div>
       <section className="admin-stats" aria-label="Blog overview"><div><span>ALL ARTICLES</span><strong>{posts.length}</strong></div><div><span>PUBLISHED</span><strong>{publishedCount}</strong></div><div><span>DRAFTS</span><strong>{draftCount}</strong></div><div><span>CATEGORIES</span><strong>{taxonomy.usedCategories.length}</strong></div></section>
       {error && <p className="admin-message error" role="alert">{error}</p>}{notice && <p className="admin-message success" role="status">{notice}</p>}
       <div className="admin-layout">
-        <section className="admin-list-panel"><div className="admin-panel-heading"><h2>Articles</h2><span>{loading ? 'Loading…' : `${posts.length} total`}</span></div>{posts.length === 0 && !loading ? <p className="admin-empty">No articles yet. Create a draft to begin.</p> : posts.map((post) => <article className={selected?._id === post._id ? 'admin-post is-selected' : 'admin-post'} key={post._id}><button className="admin-post-main" type="button" onClick={() => editPost(post)}><span className={`status-dot ${post.status}`} /> <span><strong>{post.title}</strong><small>{post.category} · {post.status} · Edited {formatDate(post.updatedAt)}</small></span></button><button className="icon-button" aria-label={`Delete ${post.title}`} type="button" onClick={() => deletePost(post)}><Trash2 size={15} /></button></article>)}</section>
-        {selected ? <ArticleEditor key={selected._id || 'new'} article={selected} taxonomy={taxonomy} onSaved={(message) => { setNotice(message); setSelected(null); setRefresh((value) => value + 1) }} onError={setError} onClose={() => setSelected(null)} /> : <TaxonomyPanel taxonomy={taxonomy} />}
+        <section className="admin-list-panel"><div className="admin-panel-heading"><h2>Articles</h2><span>{loading ? 'Loading…' : `${posts.length} total`}</span><button className="admin-quiet-button" type="button" onClick={() => { setLoading(true); setError(''); setRefresh((value) => value + 1) }}>Refresh</button></div>{posts.length === 0 && !loading ? <p className="admin-empty">No articles yet. Create a draft to begin.</p> : posts.map((post) => <article className={selected?._id === post._id ? 'admin-post is-selected' : 'admin-post'} key={post._id}><button className="admin-post-main" type="button" onClick={() => editPost(post)} disabled={openingId === post._id}><span className={`status-dot ${post.status}`} /> <span><strong>{openingId === post._id ? 'Opening…' : post.title}</strong><small>{post.category} · {post.status} · Edited {formatDate(post.updatedAt)}</small></span></button><button className="icon-button" aria-label={`Delete ${post.title}`} type="button" onClick={() => deletePost(post)}><Trash2 size={15} /></button></article>)}</section>
+        {selected ? <ArticleEditor key={selected._id || 'new'} article={selected} taxonomy={taxonomy} onSaved={(message) => { setNotice(message); setSelected(null); setRefresh((value) => value + 1) }} onError={setError} onSessionExpired={onSessionExpired} onClose={() => { editRequest.current += 1; setOpeningId(null); setSelected(null) }} /> : openingId ? <p className="admin-empty" role="status">Loading article…</p> : <TaxonomyPanel taxonomy={taxonomy} />}
       </div>
     </main>
   )
@@ -138,7 +151,7 @@ function TaxonomyPanel({ taxonomy }) {
   return <aside className="taxonomy-panel"><p className="section-kicker">CATEGORIES &amp; TAGS</p><h2>Editorial vocabulary.</h2><p>Choose a category and add tags while editing an article. Categories and tags appear here once used.</p><div><span className="section-kicker">CATEGORIES</span>{taxonomy.usedCategories.length ? taxonomy.usedCategories.map((category) => <span className="taxonomy-value" key={category}>{category}</span>) : <small>None yet</small>}</div><div><span className="section-kicker">TAGS</span>{taxonomy.tags.length ? <div className="taxonomy-tags">{taxonomy.tags.map((tag) => <span key={tag}>#{tag}</span>)}</div> : <small>None yet</small>}</div></aside>
 }
 
-function ArticleEditor({ article, taxonomy, onSaved, onError, onClose }) {
+function ArticleEditor({ article, taxonomy, onSaved, onError, onSessionExpired, onClose }) {
   const [form, setForm] = useState(article)
   const [slugEdited, setSlugEdited] = useState(Boolean(article.slug))
   const [tab, setTab] = useState('write')
@@ -165,7 +178,7 @@ function ArticleEditor({ article, taxonomy, onSaved, onError, onClose }) {
     try {
       const result = await apiRequest('/uploads', { method: 'POST', body: data })
       setField('coverImage', result.url)
-    } catch (uploadError) { setLocalError(uploadError.message) } finally { setUploading(false); event.target.value = '' }
+    } catch (uploadError) { setLocalError(uploadError.message); if (uploadError.status === 401) onSessionExpired() } finally { setUploading(false); event.target.value = '' }
   }
 
   async function handleSubmit(event) {
@@ -182,6 +195,7 @@ function ArticleEditor({ article, taxonomy, onSaved, onError, onClose }) {
     } catch (saveError) {
       setLocalError(saveError.message)
       onError(saveError.message)
+      if (saveError.status === 401) onSessionExpired()
     } finally { setSaving(false) }
   }
 
