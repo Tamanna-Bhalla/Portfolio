@@ -30,7 +30,7 @@ function Projects() {
       <section className="page-hero wrap">
         <p className="eyebrow"><i /> PROJECTS / SELECTED WORK</p>
         <h1>Ideas, made<br /><em>tangible.</em></h1>
-        <p className="page-lede">A collection of projects and explorations across machine learning, software, and preventive healthcare. Details will grow as each project takes shape.</p>
+        <p className="page-lede">A collection of projects and explorations across machine learning, software, and preventive healthcare.</p>
       </section>
 
       <section className="page-section wrap project-gallery">

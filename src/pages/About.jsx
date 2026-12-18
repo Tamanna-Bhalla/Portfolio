@@ -31,8 +31,7 @@ function About() {
       </section>
 
       <section className="page-section wrap">
-        <div className="section-head"><span className="section-kicker">02 / ACADEMIC BACKGROUND</span><span className="muted">Details can be filled in as you like</span></div>
-        <div className="timeline-row"><span className="timeline-mark">EDUCATION</span><div><h2>Computer Science Engineering</h2><p>Institution and expected graduation details to be added.</p></div><span className="timeline-date">IN PROGRESS</span></div>
+        <div className="section-head"><span className="section-kicker">02 / ACADEMIC BACKGROUND</span><span className="muted">My academic journey</span></div><div className="timeline-row"><span className="timeline-mark">EDUCATION</span><div><h2>B.Tech in Computer Science Engineering</h2><p>Bennett University, Greater Noida · Specialization in Artificial Intelligence</p></div><span className="timeline-date">2024 — 2028</span></div>
       </section>
 
       <section className="page-section wrap">
