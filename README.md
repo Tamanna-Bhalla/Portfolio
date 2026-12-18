@@ -10,7 +10,7 @@ React + Vite portfolio with a React Router front end, an Express/Mongoose API, M
 ## Local setup
 
 1. Install packages with `npm install`.
-2. Copy `.env.example` to `.env` and set `MONGODB_URI`, `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`.
+2. Copy `.env.example` to `.env` and set `NODE_ENV=development`, `MONGODB_URI`, `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`. For local browsing also set `CLIENT_ORIGIN=http://localhost:5173`, `SITE_URL=http://localhost:5173`, and `UPLOAD_DIR=server/uploads`.
    - URL-encode reserved characters in the MongoDB username and password.
    - Use a strong, unique JWT secret of at least 32 random characters.
    - Use an admin password of at least 14 characters.
@@ -31,6 +31,8 @@ Vite proxies `/api` and `/uploads` to the API on port 3001. The API serves the b
 - The blog starts empty. Publish a real article from the admin area to populate the featured and recent article sections.
 
 The session is an eight-hour, HTTP-only, same-site cookie. Passwords are hashed with bcrypt, login attempts are rate limited, and write requests are origin checked. No credentials are placed in the front-end bundle.
+
+The app also provides keyboard skip navigation, visible focus states, reduced-motion support, route-level code splitting, page metadata, social preview tags, a sitemap, and article structured data. Production HTML includes route-specific metadata before the client app loads.
 
 ## Phase 4 API reference
 
@@ -67,8 +69,22 @@ Supported categories are Artificial Intelligence, Machine Learning, Deep Learnin
 
 ## Deployment
 
-Build with `npm ci && npm run build`, then run `npm start` on a Node 22 host. Configure `MONGODB_URI`, `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `CLIENT_ORIGIN`, `SITE_URL`, `NODE_ENV=production`, and `TRUST_PROXY=true` as host environment variables. Set `CLIENT_ORIGIN` and `SITE_URL` to the final HTTPS domain. Never commit `.env`.
+The production container runs on Node 22 and uses a separate build stage, a non-root runtime user, and production-only dependencies. The Express app serves the built frontend and API on one origin, which keeps the HTTP-only `SameSite=Strict; Secure` admin cookie working without cross-site cookie exceptions.
 
-Uploads are stored on the server filesystem by default. Production hosts with ephemeral filesystems need a persistent disk mounted at `UPLOAD_DIR` or an object storage adapter before relying on image uploads. Keep the MongoDB database persistent and restrict its network access to the application host.
+1. Copy `.env.example` to `.env.production`. Set a reachable `MONGODB_URI`, a unique random `JWT_SECRET` (at least 32 characters), and the initial `ADMIN_EMAIL` and `ADMIN_PASSWORD` (at least 14 characters). Replace every sample value.
+2. Set `CLIENT_ORIGIN` and `SITE_URL` to the same exact public HTTPS origin, without a path. Production startup rejects non-HTTPS or mismatched origins and weak/sample secrets.
+3. Restrict the MongoDB network access list to the application host and use a dedicated database/user. Percent-encode reserved characters in URI credentials.
+4. On a Linux host with Docker Compose and a TLS reverse proxy, run `docker compose build` and then `docker compose up -d`. Compose reads `.env.production`, binds Node to `127.0.0.1:3001`, trusts one reverse proxy, and stores uploaded images in the persistent `portfolio_uploads` Docker volume.
+5. Configure the reverse proxy to terminate TLS and forward requests to `http://127.0.0.1:3001`, including the standard `Host` and `X-Forwarded-Proto` headers. The app exposes `/api/health` for liveness and `/api/ready` for readiness (MongoDB connected).
+6. Back up both MongoDB and the uploads volume. `docker compose down` preserves the volume; `docker compose down --volumes` removes it.
 
-`Dockerfile` provides a production image. Mount a persistent volume for uploads and supply the same environment variables at run time. Actual cloud deployment needs a hosting account, a reachable MongoDB database, and the final public domain.
+For a non-Docker host, build with `npm ci && npm run build`, then start with `npm start`. Set `NODE_ENV=production`, `PORT`, `MONGODB_URI`, `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `CLIENT_ORIGIN`, `SITE_URL`, `TRUST_PROXY=true` (when behind one proxy), and `UPLOAD_DIR` in the host environment. Mount persistent storage at `UPLOAD_DIR`; images will be lost if the host filesystem is ephemeral. An object-storage adapter (such as S3-compatible storage) is not part of this app yet.
+
+Never commit `.env` or `.env.production`. The repository ignores both. The current `.env` remains for local use; create and fill `.env.production` separately for deployment.
+
+### Deployment inputs still needed
+
+- The final public domain and TLS reverse-proxy/hosting provider.
+- A production MongoDB database and its network allowlist.
+- A generated production JWT secret and the intended initial admin credentials.
+- Whether the deployment host supports a persistent Docker volume/disk or requires an object-storage adapter.

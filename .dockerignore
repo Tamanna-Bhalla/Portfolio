@@ -3,4 +3,6 @@ dist
 .git
 .env
 server/uploads
+.env.*
+!.env.example
 npm-debug.log*

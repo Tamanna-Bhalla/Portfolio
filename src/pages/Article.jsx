@@ -38,7 +38,7 @@ function Article() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [loadedSlug, setLoadedSlug] = useState('')
-  usePageMetadata(post?.title || 'Article', post?.metaDescription || post?.excerpt || 'Technical writing and learning notes by Tamanna Bhalla.')
+  usePageMetadata(post?.title || 'Article', post?.metaDescription || post?.excerpt || 'Technical writing and learning notes by Tamanna Bhalla.', false, 'article', post?.coverImage || '')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -83,7 +83,7 @@ function Article() {
           {post.subtitle && <p className="article-deck">{post.subtitle}</p>}
           <div className="article-byline"><span className="author-monogram">TB</span><span><strong>{post.authorName}</strong><small>{formatDate(post.publishedAt)}</small></span><span className="reading-time"><Clock3 size={14} aria-hidden="true" /> {post.readingTime} min read</span></div>
         </div>
-        {post.coverImage && <img className="article-cover" src={post.coverImage} alt="" />}
+        {post.coverImage && <img className="article-cover" src={post.coverImage} alt="" fetchPriority="high" decoding="async" />}
       </header>
 
       <div className="wrap article-layout">

@@ -17,19 +17,22 @@ function App() {
 
   return (
     <>
+      <a className="skip-link" href="#main-content">Skip to content</a>
       {!isAdminRoute && <Navbar />}
-      <Suspense fallback={<main className="route-loading" role="status">Loading page…</main>}>
-        <Routes>
-          <Route path="/admin" element={<Admin />} />
-          <Route path="/" element={<Home />} />
-          <Route path="/about" element={<About />} />
-          <Route path="/projects" element={<Projects />} />
-          <Route path="/blog" element={<Blog />} />
-          <Route path="/blog/:slug" element={<Article />} />
-          <Route path="/contact" element={<Contact />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </Suspense>
+      <div id="main-content" tabIndex="-1">
+        <Suspense fallback={<main className="route-loading" role="status">Loading page…</main>}>
+          <Routes>
+            <Route path="/admin" element={<Admin />} />
+            <Route path="/" element={<Home />} />
+            <Route path="/about" element={<About />} />
+            <Route path="/projects" element={<Projects />} />
+            <Route path="/blog" element={<Blog />} />
+            <Route path="/blog/:slug" element={<Article />} />
+            <Route path="/contact" element={<Contact />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
+      </div>
       {!isAdminRoute && <Footer />}
     </>
   )

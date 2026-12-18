@@ -37,8 +37,8 @@ function Contact() {
           <span className="section-kicker">ELSEWHERE</span>
           <a className="contact-email" href={`mailto:${contactEmail}`}>{contactEmail} <span>↗</span></a>
           <div className="contact-social-placeholders">
-            <p>GitHub <a href = "https://github.com/tamanna-bhalla" target = '_blank'> <span>Link</span></a></p>
-            <p>LinkedIn <a href = "https://www.linkedin.com/in/tamanna-bhalla-4b86421aa/" target = '_blank'><span>Link</span></a></p>
+            <p>GitHub <a href="https://github.com/tamanna-bhalla" target="_blank" rel="noopener noreferrer"><span>Link</span></a></p>
+            <p>LinkedIn <a href="https://www.linkedin.com/in/tamanna-bhalla-4b86421aa/" target="_blank" rel="noopener noreferrer"><span>Link</span></a></p>
           </div>
           <p className="contact-signoff">Building things with code &amp; curiosity.</p>
         </div>

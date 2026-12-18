@@ -1,0 +1,25 @@
+services:
+  portfolio:
+    build: .
+    image: tamanna-portfolio:production
+    env_file:
+      - .env.production
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      TRUST_PROXY: "true"
+      UPLOAD_DIR: /var/lib/tamanna/uploads
+    ports:
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - portfolio_uploads:/var/lib/tamanna/uploads
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  portfolio_uploads:

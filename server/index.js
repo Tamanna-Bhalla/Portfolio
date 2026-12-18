@@ -1,6 +1,6 @@
 import 'dotenv/config'
 import { randomBytes } from 'node:crypto'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import bcrypt from 'bcryptjs'
 import cors from 'cors'
@@ -18,14 +18,21 @@ const clientOrigin = process.env.CLIENT_ORIGIN || 'http://localhost:5173'
 const port = Number(process.env.PORT) || 3001
 const app = express()
 
-if (process.env.NODE_ENV === 'production' && !process.env.MONGODB_URI) {
-  throw new Error('MONGODB_URI must be configured in production.')
-}
-if (process.env.NODE_ENV === 'production' && (!process.env.CLIENT_ORIGIN || !process.env.SITE_URL)) {
-  throw new Error('CLIENT_ORIGIN and SITE_URL must be configured in production.')
-}
-if (process.env.NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
-  throw new Error('JWT_SECRET must be at least 32 characters in production.')
+if (process.env.NODE_ENV === 'production') {
+  if (!process.env.MONGODB_URI?.startsWith('mongodb')) throw new Error('MONGODB_URI must be configured in production.')
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32 || process.env.JWT_SECRET.includes('REPLACE_WITH')) {
+    throw new Error('JWT_SECRET must be a unique secret of at least 32 characters in production.')
+  }
+  if (!process.env.CLIENT_ORIGIN || !process.env.SITE_URL) throw new Error('CLIENT_ORIGIN and SITE_URL must be configured in production.')
+  try {
+    const clientUrl = new URL(process.env.CLIENT_ORIGIN)
+    const siteUrl = new URL(process.env.SITE_URL)
+    if (clientUrl.protocol !== 'https:' || clientUrl.origin !== process.env.CLIENT_ORIGIN || clientUrl.username || clientUrl.password || siteUrl.protocol !== 'https:' || siteUrl.username || siteUrl.password || siteUrl.pathname !== '/' || siteUrl.search || siteUrl.hash || clientUrl.origin !== siteUrl.origin) {
+      throw new Error()
+    }
+  } catch {
+    throw new Error('CLIENT_ORIGIN and SITE_URL must be the same public HTTPS origin (for example, https://portfolio.example.com).')
+  }
 }
 if (!process.env.JWT_SECRET) {
   process.env.JWT_SECRET = randomBytes(48).toString('hex')
@@ -93,14 +100,97 @@ app.get('/robots.txt', (_request, response) => {
   const sitemap = process.env.SITE_URL ? `Sitemap: ${process.env.SITE_URL.replace(/\/$/, '')}/sitemap.xml\n` : ''
   response.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /admin\n${sitemap}`)
 })
-app.use('/uploads', express.static(uploadsDirectory, { dotfiles: 'deny', index: false, maxAge: '7d' }))
+app.use('/uploads', express.static(uploadsDirectory, { dotfiles: 'deny', index: false, maxAge: '1y', immutable: true }))
 
 const distributionDirectory = path.join(rootDirectory, 'dist')
-app.use(express.static(distributionDirectory, { index: false }))
-app.get(/^(?!\/api\/|\/uploads\/).*/, (_request, response, next) => {
-  response.sendFile(path.join(distributionDirectory, 'index.html'), (error) => {
-    if (error) next()
-  })
+app.use(express.static(distributionDirectory, {
+  index: false,
+  setHeaders: (response, filePath) => {
+    if (filePath.includes(`${path.sep}assets${path.sep}`)) response.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+  },
+}))
+const staticPageMetadata = {
+  '/': { title: 'Tamanna Bhalla — Portfolio & Technical Blog', description: 'Computer Science Engineering student exploring AI, machine learning, and software development.' },
+  '/about': { title: 'About — Tamanna Bhalla', description: 'Learn about Tamanna Bhalla, her background, interests, and work in computer science.' },
+  '/projects': { title: 'Projects — Tamanna Bhalla', description: 'Selected software, AI, and web development projects by Tamanna Bhalla.' },
+  '/blog': { title: 'Blog — Tamanna Bhalla', description: 'Technical articles and learning notes on AI, machine learning, software, and computer science.' },
+  '/contact': { title: 'Contact — Tamanna Bhalla', description: 'Contact Tamanna Bhalla about projects, technology, and collaboration.' },
+  '/admin': { title: 'Admin — Tamanna Bhalla', description: 'Private blog administration area.', noIndex: true },
+}
+let cachedHtmlShell
+const htmlEscape = (value = '') => String(value).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character])
+
+function addPageMetadata(shell, metadata, canonicalUrl) {
+  const cleanShell = shell
+    .replace(/<title>[\s\S]*?<\/title>/i, '')
+    .replace(/<meta\s+(?:name|property)="(?:description|robots|og:title|og:description|og:type|og:url|og:image|twitter:card|twitter:title|twitter:description|twitter:image)"[^>]*>/gi, '')
+    .replace(/<link\s+rel="canonical"[^>]*>/gi, '')
+    .replace(/<script\s+type="application\/ld\+json"\s+data-page-seo>[\s\S]*?<\/script>/gi, '')
+  const title = htmlEscape(metadata.title)
+  const description = htmlEscape(metadata.description)
+  const canonical = htmlEscape(canonicalUrl)
+  const image = metadata.image ? `<meta property="og:image" content="${htmlEscape(metadata.image)}" /><meta name="twitter:image" content="${htmlEscape(metadata.image)}" />` : ''
+  const tags = [
+    `<title>${title}</title>`,
+    `<meta name="description" content="${description}" />`,
+    `<meta name="robots" content="${metadata.noIndex ? 'noindex, nofollow' : 'index, follow'}" />`,
+    `<link rel="canonical" href="${canonical}" />`,
+    `<meta property="og:title" content="${title}" />`,
+    `<meta property="og:description" content="${description}" />`,
+    `<meta property="og:type" content="${metadata.type || 'website'}" />`,
+    `<meta property="og:url" content="${canonical}" />`,
+    image,
+    `<meta name="twitter:card" content="${metadata.image ? 'summary_large_image' : 'summary'}" />`,
+    `<meta name="twitter:title" content="${title}" />`,
+    `<meta name="twitter:description" content="${description}" />`,
+    metadata.structuredData ? `<script type="application/ld+json" data-page-seo>${JSON.stringify(metadata.structuredData).replace(/</g, '\\u003c')}</script>` : '',
+  ].filter(Boolean).join('\n    ')
+  return cleanShell.replace('</head>', `    ${tags}\n  </head>`)
+}
+
+app.get(/^(?!\/api(?:\/|$)|\/uploads(?:\/|$)).*/, async (request, response, next) => {
+  try {
+    cachedHtmlShell ||= await readFile(path.join(distributionDirectory, 'index.html'), 'utf8')
+    const pathname = request.path.replace(/\/+$/, '') || '/'
+    const siteUrl = (process.env.SITE_URL || clientOrigin).replace(/\/$/, '')
+    const canonicalPath = pathname.startsWith('/blog/') ? `/blog/${encodeURIComponent(pathname.slice('/blog/'.length))}` : pathname
+    let metadata = staticPageMetadata[pathname] || { title: 'Tamanna Bhalla — Portfolio & Technical Blog', description: 'Building things with code and curiosity.' }
+
+    if (pathname.startsWith('/blog/') && mongoose.connection.readyState === 1) {
+      let slug
+      try { slug = decodeURIComponent(pathname.slice('/blog/'.length)) } catch { slug = '' }
+      if (slug && !slug.includes('/')) {
+        const post = await Post.findOne({ slug, status: 'published' }).select('title excerpt metaDescription publishedAt updatedAt authorName coverImage').lean()
+        if (post) {
+          const description = post.metaDescription || post.excerpt
+          const image = post.coverImage?.startsWith('/') ? `${siteUrl}${post.coverImage}` : post.coverImage
+          metadata = {
+            title: `${post.title} — Tamanna Bhalla`,
+            description,
+            type: 'article',
+            image,
+            structuredData: {
+              '@context': 'https://schema.org',
+              '@type': 'BlogPosting',
+              headline: post.title,
+              description,
+              datePublished: post.publishedAt?.toISOString(),
+              dateModified: post.updatedAt?.toISOString(),
+              author: { '@type': 'Person', name: post.authorName || 'Tamanna Bhalla' },
+              mainEntityOfPage: `${siteUrl}${canonicalPath}`,
+              ...(image ? { image } : {}),
+            },
+          }
+        }
+      }
+    }
+
+    const html = addPageMetadata(cachedHtmlShell, metadata, `${siteUrl}${canonicalPath}`)
+    response.set('Cache-Control', 'no-cache').type('html').send(html)
+  } catch (error) {
+    if (error.code === 'ENOENT') return next()
+    return next(error)
+  }
 })
 
 app.use((error, _request, response, next) => {
@@ -127,6 +217,9 @@ async function initializeAdmin() {
     if (process.env.NODE_ENV === 'production' && existingCount === 0) throw new Error('Set ADMIN_EMAIL and ADMIN_PASSWORD once to create the first administrator.')
     console.warn('ADMIN_EMAIL and ADMIN_PASSWORD are unset; no admin account was created.')
     return
+  }
+  if (process.env.NODE_ENV === 'production' && (email === 'admin@example.com' || password.includes('REPLACE_WITH'))) {
+    throw new Error('Replace the sample ADMIN_EMAIL and ADMIN_PASSWORD before starting production.')
   }
   if (password.length < 14) throw new Error('ADMIN_PASSWORD must be at least 14 characters long.')
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('ADMIN_EMAIL must be a valid email address.')
