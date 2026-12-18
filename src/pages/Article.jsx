@@ -42,12 +42,13 @@ function Article() {
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([
+    Promise.allSettled([
       apiRequest(`/posts/${encodeURIComponent(slug)}`, { signal: controller.signal }),
       apiRequest('/posts?limit=24', { signal: controller.signal }),
     ]).then(([postResult, listResult]) => {
-      setPost(postResult.post)
-      setArticles(listResult.items)
+      if (postResult.status === 'rejected') throw postResult.reason
+      setPost(postResult.value.post)
+      setArticles(listResult.status === 'fulfilled' ? listResult.value.items : [])
       setError('')
       setLoadedSlug(slug)
     }).catch((requestError) => {
@@ -83,7 +84,7 @@ function Article() {
           {post.subtitle && <p className="article-deck">{post.subtitle}</p>}
           <div className="article-byline"><span className="author-monogram">TB</span><span><strong>{post.authorName}</strong><small>{formatDate(post.publishedAt)}</small></span><span className="reading-time"><Clock3 size={14} aria-hidden="true" /> {post.readingTime} min read</span></div>
         </div>
-        {post.coverImage && <img className="article-cover" src={post.coverImage} alt="" fetchPriority="high" decoding="async" />}
+          {post.coverImage && <img className="article-cover" src={post.coverImage} alt="" fetchPriority="high" decoding="async" />}
       </header>
 
       <div className="wrap article-layout">

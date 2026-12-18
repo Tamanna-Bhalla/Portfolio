@@ -18,7 +18,7 @@ function Contact() {
       const subject = encodeURIComponent(`Portfolio note from ${name}`)
       const body = encodeURIComponent(`From: ${name} (${email})\n\n${message}`)
       window.location.href = `mailto:${contactEmail}?subject=${subject}&body=${body}`
-      setStatus({ type: 'success', message: 'Your email app should open with a draft. Replace the placeholder email address before publishing.' })
+      setStatus({ type: 'success', message: `Your email app should open with a draft addressed to ${contactEmail}.` })
     } catch {
       setStatus({ type: 'error', message: 'Could not prepare an email draft. Please try the email link instead.' })
     }

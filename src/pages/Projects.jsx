@@ -55,7 +55,7 @@ function Projects() {
               <h2>{project.name}</h2>
               <p className="project-description">{project.description}</p>
               <ul className="stack-list" aria-label="Technology and topic tags">{project.stack.map((item) => <li key={item}>{item}</li>)}</ul>
-              <div className="project-links">{project.github ? <a className="unavailable-link" href={project.github} target="_blank" rel="noreferrer" style={{ cursor: 'pointer' }}>GitHub</a> :<span className="unavailable-link" aria-disabled="true">GitHub</span>}<span className="unavailable-link" aria-disabled="true" style={{ cursor: 'pointer' }}>Demo</span></div>
+              <div className="project-links">{project.github ? <a className="unavailable-link" href={project.github} target="_blank" rel="noreferrer">GitHub</a> : <span className="unavailable-link" aria-disabled="true">GitHub</span>}<span className="unavailable-link" aria-disabled="true">Demo</span></div>
             </motion.article>
           ))}
           </AnimatePresence>
